@@ -98,7 +98,6 @@ function renderWorkoutSplit(session) {
 
 function renderSplits(paces, workout) {
   renderWorkoutSplit(workout);
-  $('steady-split-value').textContent = splitRange(paces.steady);
   $('opener-split-value').textContent = time(testOpener(state.goal), 2);
   const benchmark = paces.latest2k ? 'Based on ' + finishTime(paces.latest2k.seconds) +
     ' 2K · ' + formatDate(paces.latest2k.date) : 'Provisional targets from your goal';

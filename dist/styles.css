@@ -103,7 +103,7 @@ h1 { font-family: var(--mono); font-size: clamp(3.75rem, 8vw, 6rem); font-weight
 .section-head { display: flex; justify-content: space-between; align-items: center; gap: 9px; min-height: 40px; margin-bottom: 8px; }
 h2 { font-size: 1.35rem; line-height: 1.15; font-weight: 750; letter-spacing: -.036em; }
 .section-caption { color: var(--muted); font-size: .9rem; }
-.split-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.split-grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 12px; }
 .split-card { padding: 15px 15px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--white); min-width: 0; }
 .split-card[data-type="test"] { background: #def1ee; border-color: #c9e2e0; }
 .split-card h3 { display: flex; align-items: center; gap: 8px; font-size: .95rem; font-weight: 700; }
@@ -223,7 +223,6 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: #963b2a;
   .hero { min-height: 183px; padding: 23px; }
   .wake { right: -360px; }
   .split-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
-  #workout-split { grid-column: 1 / -1; }
   .split-value { font-size: clamp(1.19rem, 5vw, 1.62rem); }
   .lower-grid { grid-template-columns: minmax(0, 1fr); gap: 13px; }
 }

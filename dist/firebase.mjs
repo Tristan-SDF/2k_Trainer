@@ -5,7 +5,7 @@ import {
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.mjs';
 
-export { onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut }
+export { createUserWithEmailAndPassword, onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut }
   from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 export { deleteDoc, onSnapshot, setDoc }
   from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';

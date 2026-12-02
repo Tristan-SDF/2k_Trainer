@@ -4,7 +4,7 @@ import {
   validateEntry, weekPlan,
 } from './rowing.mjs';
 import {
-  auth, deleteDoc, importMissingDocuments, onAuthStateChanged, onSnapshot, plannerDocuments,
+  auth, createUserWithEmailAndPassword, deleteDoc, importMissingDocuments, onAuthStateChanged, onSnapshot, plannerDocuments,
   sendPasswordResetEmail, setDoc, signInWithEmailAndPassword, signOut,
 } from './firebase.mjs';
 
@@ -16,7 +16,8 @@ let activeWorkout = null;
 let showAll = false;
 let statusTimer;
 let account;
-const saveControls = '#planner-actions button, #log-form button, #settings-form button, #import-backup';
+let signingUp = false;
+const saveControls = '#planner-actions button, #log-form button, #settings-form button, #setup-form button, #import-backup';
 
 function emptyPlan() {
   return { goal: DEFAULT_GOAL, start: today, entries: [], completedLifts: [] };
@@ -383,6 +384,21 @@ $('settings-form').addEventListener('submit', event => {
   });
 });
 
+$('setup-form').addEventListener('submit', event => {
+  event.preventDefault();
+  if (!canWrite() || account.hasPlan) return;
+  const goal = parseTime($('setup-goal').value);
+  const start = $('setup-start').value;
+  const error = !valid2k(goal) ? ['setup-goal', 'Enter a 2K goal from 4:00 to 25:00.'] :
+    !validDate(start) ? ['setup-start', 'Choose a valid start date.'] : null;
+  showError($('setup-form'), $('setup-error'), error);
+  if (error) return;
+  const current = account;
+  save(refs => importMissingDocuments([[refs.plan, { goal, start }]],
+    () => account === current && auth.currentUser?.uid === current.uid),
+  count => count ? 'Training plan created.' : 'Your training plan is already set up.');
+});
+
 document.addEventListener('visibilitychange', () => {
   const date = dateKey();
   if (document.hidden || date === today || logDialog.open || settingsDialog.open) return;
@@ -416,8 +432,11 @@ onAuthStateChanged(auth, user => {
   showAll = false;
   render();
   report('');
-  $('password').value = '';
+  setSignUpMode(false);
   $('backup-file').value = '';
+  $('setup-form').reset();
+  showError($('setup-form'), $('setup-error'), null);
+  $('plan-setup').hidden = true;
   $('account-actions').hidden = !user;
   $('account-loading').hidden = !user;
   $('sign-in-panel').hidden = Boolean(user);
@@ -425,13 +444,14 @@ onAuthStateChanged(auth, user => {
   if (!user) return;
 
   const documents = plannerDocuments(user.uid);
-  const current = { uid: user.uid, documents, unsubscribe: [], ready: false, failed: false, busy: false };
+  const current = { uid: user.uid, documents, unsubscribe: [], ready: false, hasPlan: false, failed: false, busy: false };
   account = current;
   $('account-loading').textContent = 'Loading your training plan…';
   const loaded = new Set();
   const sources = [
     [documents.plan, snapshot => {
       const plan = snapshot.data();
+      current.hasPlan = snapshot.exists();
       const start = validDate(plan?.start) ? plan.start : state.start;
       if (start !== state.start) viewWeek = currentWeek(start, today);
       state.start = start;
@@ -452,18 +472,28 @@ onAuthStateChanged(auth, user => {
         $('account-loading').textContent = 'Waiting for Firestore. Check your connection if this continues.';
         return;
       }
+      if (ref === documents.plan && !current.hasPlan && snapshot.metadata.hasPendingWrites) return;
       apply(snapshot);
       loaded.add(ref);
       if (loaded.size !== sources.length) return;
       current.ready = true;
       $('account-loading').hidden = true;
-      setPlannerVisible(true);
+      const setupWasVisible = !$('plan-setup').hidden;
+      $('plan-setup').hidden = current.hasPlan;
+      setPlannerVisible(current.hasPlan);
       render();
+      if (!current.hasPlan && !setupWasVisible) {
+        $('setup-start').value = today;
+        $('setup-goal').focus();
+      } else if (current.hasPlan && setupWasVisible) {
+        $('goal-time').focus();
+      }
     }, () => {
       if (account !== current) return;
       current.ready = false;
       current.failed = true;
       closePlannerDialogs();
+      $('plan-setup').hidden = true;
       setPlannerVisible(false);
       $('account-loading').hidden = false;
       $('account-loading').textContent = 'Could not load your plan. Check Firestore access and reload to try again.';
@@ -475,23 +505,55 @@ onAuthStateChanged(auth, user => {
 });
 
 async function authenticate(operation, error, success) {
-  const controls = ['sign-in', 'reset-password', 'sign-out'].map($);
+  const controls = ['sign-in', 'reset-password', 'toggle-sign-up', 'sign-out'].map($);
   controls.forEach(button => { button.disabled = true; });
   try {
     await operation();
     if (success) report(success, true);
   } catch (failure) {
     if (success && failure.code === 'auth/user-not-found') report(success, true);
-    else report(error, true);
+    else report(typeof error === 'function' ? error(failure) : error, true);
   } finally {
     controls.forEach(button => { button.disabled = false; });
   }
 }
 
+function setSignUpMode(enabled) {
+  signingUp = enabled;
+  const password = $('password');
+  password.value = '';
+  password.autocomplete = enabled ? 'new-password' : 'current-password';
+  if (enabled) password.minLength = 6;
+  else password.removeAttribute('minlength');
+  $('sign-in-title').textContent = enabled ? 'Create your account' : 'Sign in to your training plan';
+  $('sign-in').textContent = enabled ? 'Create account' : 'Sign in';
+  $('reset-password').hidden = enabled;
+  $('toggle-sign-up').textContent = enabled ? 'Back to sign in' : 'Create an account';
+}
+
+$('toggle-sign-up').addEventListener('click', () => {
+  setSignUpMode(!signingUp);
+  report('');
+  ($('email').validity.valid ? $('password') : $('email')).focus();
+});
+
 $('sign-in-form').addEventListener('submit', event => {
   event.preventDefault();
+  if ($('sign-in').disabled) return;
   const email = $('email').value.trim();
   const password = $('password').value;
+  if (signingUp) {
+    authenticate(() => createUserWithEmailAndPassword(auth, email, password), failure => {
+      if (failure.code === 'auth/weak-password' || failure.code === 'auth/password-does-not-meet-requirements') {
+        return 'This password does not meet the account requirements. Try a stronger password.';
+      }
+      if (failure.code === 'auth/email-already-in-use') {
+        return 'Could not create an account. Try signing in or resetting your password.';
+      }
+      return 'Could not create an account. Check your connection and try again.';
+    });
+    return;
+  }
   authenticate(() => signInWithEmailAndPassword(auth, email, password),
     'Could not sign in. Check your email, password, and connection.');
 });
@@ -503,7 +565,9 @@ $('reset-password').addEventListener('click', () => {
 });
 $('sign-out').addEventListener('click', () => authenticate(() => signOut(auth), 'Could not sign out. Try again.'));
 
-$('import-backup').addEventListener('click', () => $('backup-file').click());
+for (const id of ['import-backup', 'setup-import']) {
+  $(id).addEventListener('click', () => $('backup-file').click());
+}
 $('backup-file').addEventListener('change', async () => {
   const file = $('backup-file').files[0];
   $('backup-file').value = '';

@@ -35,7 +35,7 @@
         </div>
       </div>
       <form class="account-form" id="sign-in-form" method="post">
-        <h1 id="sign-in-title">Sign in to your<br class="sign-in-break"> training plan</h1>
+        <h1 id="sign-in-title">Sign in to your training plan</h1>
         <div class="field">
           <label for="email">Email address</label>
           <input id="email" name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required>
@@ -45,7 +45,30 @@
           <input id="password" name="password" type="password" autocomplete="current-password" required>
         </div>
         <button type="submit" class="button button-dark" id="sign-in">Sign in</button>
-        <button type="button" class="text-button" id="reset-password">Forgot password?</button>
+        <div class="sign-in-options">
+          <button type="button" class="text-button" id="reset-password">Forgot password?</button>
+          <button type="button" class="text-button" id="toggle-sign-up">Create an account</button>
+        </div>
+      </form>
+    </div>
+  </section>
+
+  <section class="wrap sign-in-panel" id="plan-setup" aria-labelledby="setup-title" hidden>
+    <div class="sign-in-card">
+      <form class="account-form" id="setup-form" novalidate>
+        <h1 id="setup-title">Set your 2K goal</h1>
+        <div class="field">
+          <label for="setup-goal">Target 2K time <span>(M:SS)</span></label>
+          <input id="setup-goal" type="text" placeholder="7:45" required aria-describedby="setup-goal-hint">
+          <p class="form-hint" id="setup-goal-hint">Your goal sets your starting pace targets.</p>
+        </div>
+        <div class="field">
+          <label for="setup-start">Week 1 start date</label>
+          <input id="setup-start" type="date" required>
+        </div>
+        <p class="error" id="setup-error" role="alert" hidden></p>
+        <button type="submit" class="button button-dark">Create training plan</button>
+        <button type="button" class="text-button" id="setup-import">Import browser backup</button>
       </form>
     </div>
   </section>
@@ -55,7 +78,7 @@
       <div class="wake" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <div class="goal">
         <p class="eyebrow">YOUR 2K GOAL</p>
-        <h1 id="goal-time">7:45</h1>
+        <h1 id="goal-time" tabindex="-1">7:45</h1>
         <p id="goal-split" class="goal-split">1:56.25 /500 m</p>
       </div>
       <div class="hero-result">
@@ -116,9 +139,9 @@
     </div>
     <div class="account-controls">
       <button type="button" class="text-button" id="import-backup">Import browser backup</button>
-      <input type="file" id="backup-file" accept=".json,application/json" hidden>
     </div>
   </main>
+  <input type="file" id="backup-file" accept=".json,application/json" hidden>
   <output id="status" class="status" role="status"></output>
 
   <dialog id="log-dialog" aria-labelledby="log-title">

@@ -22,6 +22,18 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Generate Firebase browser config
+        env:
+          FIREBASE_ENV: ${{ secrets.FIREBASE_ENV }}
+        run: |
+          if [ -z "$FIREBASE_ENV" ]; then
+            echo "::error::Set the FIREBASE_ENV Actions secret to the contents of .env."
+            exit 1
+          fi
+          node scripts/build-firebase-config.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:

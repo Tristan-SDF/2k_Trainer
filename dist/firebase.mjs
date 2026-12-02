@@ -3,20 +3,14 @@ import { getAuth } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth
 import {
   collection, doc, getFirestore, runTransaction,
 } from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
+import { firebaseConfig } from './firebase-config.mjs';
 
 export { onAuthStateChanged, sendPasswordResetEmail, signInWithEmailAndPassword, signOut }
   from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-auth.js';
 export { deleteDoc, onSnapshot, setDoc }
   from 'https://www.gstatic.com/firebasejs/13.4.0/firebase-firestore.js';
 
-const app = initializeApp({
-  apiKey: 'AIzaSyC6bQBsgJKTo5OHbsfBGQXg-2cYpIjSArI',
-  authDomain: 'k-trainer-3373e.firebaseapp.com',
-  projectId: 'k-trainer-3373e',
-  storageBucket: 'k-trainer-3373e.firebasestorage.app',
-  messagingSenderId: '639172561439',
-  appId: '1:639172561439:web:6b64a3473388360b46632a',
-});
+const app = initializeApp(firebaseConfig);
 
 export const auth = getAuth(app);
 const db = getFirestore(app);

@@ -90,7 +90,23 @@
 
     <section class="splits" aria-labelledby="splits-title">
       <div class="section-head"><h2 id="splits-title">Training splits</h2><span class="section-caption">Per 500 m</span></div>
-      <div id="split-grid" class="split-grid"></div>
+      <div class="split-grid">
+        <article class="split-card" id="workout-split" aria-live="polite" aria-atomic="true">
+          <h3>Workout target</h3>
+          <p class="split-value" id="workout-split-value"></p>
+          <p class="split-note" id="workout-split-note"></p>
+        </article>
+        <article class="split-card" data-type="steady">
+          <h3>Steady state</h3>
+          <p class="split-value" id="steady-split-value"></p>
+          <p class="split-note">2K +23–25.5 sec · 18–22 spm</p>
+        </article>
+        <article class="split-card" data-type="test">
+          <h3>2K opener</h3>
+          <p class="split-value" id="opener-split-value"></p>
+          <p class="split-note">First 500 m · Goal pace +1 sec</p>
+        </article>
+      </div>
       <details class="method">
         <summary><span id="basis"></span><span class="method-label">How splits update</span></summary>
         <div class="method-body">

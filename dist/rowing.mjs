@@ -186,10 +186,6 @@ export function weekPlan(start, week, paces) {
   });
 }
 
-export function testOpener(goal, paces, peak = false) {
-  const intervalChange = paces.intervals[0] - paces.base - zoneOffsets.intervals[0];
-  const thresholdChange = paces.threshold[0] - paces.base - zoneOffsets.threshold[0];
-  const adjustment = clamp(intervalChange * 0.25 + thresholdChange * 0.15, -2, 2);
-  const opener = paces.base + 0.5 + adjustment;
-  return peak && paces.latest2k ? Math.min(opener, Math.max(goal / 4, opener - 1)) : opener;
+export function testOpener(goal) {
+  return goal / 4 + 1;
 }

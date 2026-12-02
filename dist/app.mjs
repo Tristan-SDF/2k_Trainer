@@ -13,6 +13,7 @@ const logDialog = $('log-dialog');
 const settingsDialog = $('settings-dialog');
 let today = dateKey();
 let activeWorkout = null;
+let selectedWorkoutKey = null;
 let showAll = false;
 let statusTimer;
 let account;
@@ -87,28 +88,29 @@ function renderGoal(paces) {
     Math.abs(gap) + (gap > 0 ? ' sec to goal' : ' sec under goal');
 }
 
-function renderSplits(paces) {
-  const cards = [
-    ['steady', 'Steady state', splitRange(paces.steady), '2K +23–25.5 sec · 18–22 spm'],
-    ['threshold', 'Threshold', splitRange(paces.threshold), 'Hard and controlled · 24–28 spm'],
-    ['intervals', 'Intervals', splitRange(paces.intervals), 'Adjusted for each session'],
-    ['test', '2K opener', time(testOpener(state.goal, paces, viewWeek === WEEKS), 1), 'Suggested first 500 m'],
-  ];
-  $('split-grid').innerHTML = cards.map(([type, name, value, note]) =>
-    '<article class="split-card" data-type="' + type + '"><h3>' + name +
-    '</h3><p class="split-value">' + value + '</p><p class="split-note">' + note + '</p></article>'
-  ).join('');
+function renderWorkoutSplit(session) {
+  const [name] = workoutCopy(session);
+  $('workout-split').dataset.type = session.type;
+  $('workout-split-value').textContent = session.type === 'test' ? time(testOpener(state.goal), 2)
+    : session.range ? splitRange(session.range) : '—';
+  $('workout-split-note').textContent = name + ' · ' + formatDate(session.date);
+}
+
+function renderSplits(paces, workout) {
+  renderWorkoutSplit(workout);
+  $('steady-split-value').textContent = splitRange(paces.steady);
+  $('opener-split-value').textContent = time(testOpener(state.goal), 2);
   const evidence = Object.values(paces.evidence).reduce((sum, count) => sum + count, 0);
   const benchmark = paces.latest2k ? 'Based on ' + finishTime(paces.latest2k.seconds) +
     ' 2K · ' + formatDate(paces.latest2k.date) : 'Provisional targets from your goal';
   $('basis').textContent = benchmark + (evidence ? ' · ' + evidence + (evidence === 1 ? ' workout used' : ' workouts used') : '');
 }
 
-function workoutCopy(session, paces) {
+function workoutCopy(session) {
   const { type, reps, minutes, meters, rest, label, range, rate } = session;
   if (type === 'rest') return ['Rest day', 'Full day off'];
   if (type === 'test') {
-    return ['2,000 m test', label + ' · open near ' + time(testOpener(state.goal, paces, viewWeek === WEEKS), 1) + ' /500 m'];
+    return ['2,000 m test', label + ' · open at ' + time(testOpener(state.goal), 2) + ' /500 m'];
   }
   if (type === 'steady') {
     return [minutes + ' min steady state', splitRange(range) + ' /500 m · 18–22 spm'];
@@ -119,15 +121,21 @@ function workoutCopy(session, paces) {
   return [mainSet, target + ' · ' + time(rest) + ' easy paddle'];
 }
 
-function activityRow(type, name, details, action, missed) {
+function activityRow(type, name, details, action, missed, workoutKey, selected) {
   const status = missed ? '<span class="missed-label">Missed</span>' : '';
+  const info = workoutKey
+    ? '<button type="button" class="workout-info workout-select" data-workout="' + workoutKey +
+      '" aria-controls="workout-split" aria-pressed="' + String(selected) + '">' +
+      '<span class="workout-name">' + name + '</span>' + status +
+      '<span class="workout-detail">' + details + '</span></button>'
+    : '<div class="workout-info"><h3>' + name + '</h3>' + status +
+      (details ? '<p>' + details + '</p>' : '') + '</div>';
   return '<div class="session-row" data-activity="' + type + '"><span class="activity" data-type="' + type +
-    '" aria-hidden="true"></span><div class="workout-info"><h3>' + name + '</h3>' + status +
-    (details ? '<p>' + details + '</p>' : '') + '</div>' + action + '</div>';
+    '" aria-hidden="true"></span>' + info + action + '</div>';
 }
 
-function ergRow(session, paces, history) {
-  const [name, details] = workoutCopy(session, paces);
+function ergRow(session, history, selected) {
+  const [name, details] = workoutCopy(session);
   const entry = history.find(row => row.date === session.date && row.type === session.type);
   const action = entry
     ? '<button class="row-button done" type="button" data-edit="' + entry.id + '" aria-label="Edit logged ' + name + '">Done</button>'
@@ -135,7 +143,7 @@ function ergRow(session, paces, history) {
       ? '<button class="row-button" type="button" data-session="' + session.key +
         '" aria-label="Log ' + name + ' on ' + formatDate(session.date) + '">Log</button>' : '';
   const missed = session.type !== 'rest' && session.date < today && !entry;
-  return activityRow(session.type, name, entry ? entrySummary(entry) : details, action, missed);
+  return activityRow(session.type, name, entry ? entrySummary(entry) : details, action, missed, session.key, selected);
 }
 
 function liftRow({ date, lift }) {
@@ -148,9 +156,8 @@ function liftRow({ date, lift }) {
   return activityRow('lift', lift, '', action, date < today && !completed);
 }
 
-function renderPlan(paces) {
+function renderPlan(sessions, workout) {
   const phase = PHASES.find(item => item.first <= viewWeek && viewWeek <= item.last);
-  const sessions = weekPlan(state.start, viewWeek, paces);
   $('week-select').value = String(viewWeek);
   $('current-week').hidden = viewWeek === currentWeek(state.start, today);
   $('week-phase').textContent = phase.name + ' · Week ' + viewWeek;
@@ -164,7 +171,7 @@ function renderPlan(paces) {
     '<li' + (session.date === today ? ' class="is-today"' : '') + '><time datetime="' + session.date +
     '"><strong>' + (session.date === today ? 'Today' : formatDate(session.date, { weekday: 'short', month: undefined, day: undefined })) +
     '</strong><span>' + formatDate(session.date) + '</span></time><div class="day-sessions">' +
-    ergRow(session, paces, history) + liftRow(session) + '</div></li>'
+    ergRow(session, history, session === workout) + liftRow(session) + '</div></li>'
   ).join('');
 
   const finished = today > addDays(state.start, WEEKS * 7 - 1) && viewWeek === WEEKS;
@@ -209,15 +216,21 @@ function renderHistory() {
 
 function render() {
   const paces = targets(state.goal, state.entries, today);
+  const sessions = weekPlan(state.start, viewWeek, paces);
+  const workout = sessions.find(session => session.key === selectedWorkoutKey)
+    || sessions.find(session => session.date === today)
+    || sessions.find(session => session.type !== 'steady' && session.type !== 'rest')
+    || sessions[0];
   renderGoal(paces);
-  renderSplits(paces);
-  renderPlan(paces);
+  renderSplits(paces, workout);
+  renderPlan(sessions, workout);
   renderMilestones(paces);
   renderHistory();
 }
 
-function chooseWeek(week, focusWeek = false) {
+function chooseWeek(week, focusWeek = false, workoutKey = null) {
   viewWeek = week;
+  selectedWorkoutKey = workoutKey;
   render();
   if (focusWeek) $('week-select').focus({ preventScroll: true });
 }
@@ -284,7 +297,9 @@ $('current-week').addEventListener('click', () => chooseWeek(currentWeek(state.s
 for (const id of ['phases', 'tests']) {
   $(id).addEventListener('click', event => {
     const button = event.target.closest('[data-week]');
-    if (button) chooseWeek(Number(button.dataset.week), true);
+    if (!button) return;
+    const week = Number(button.dataset.week);
+    chooseWeek(week, true, id === 'tests' ? testDate(state.start, week) + '/test' : null);
   });
 }
 for (const id of ['schedule', 'history']) {
@@ -301,6 +316,18 @@ for (const id of ['schedule', 'history']) {
   });
 }
 $('schedule').addEventListener('click', event => {
+  const workoutButton = event.target.closest('[data-workout]');
+  if (workoutButton) {
+    const paces = targets(state.goal, state.entries, today);
+    const workout = weekPlan(state.start, viewWeek, paces)
+      .find(session => session.key === workoutButton.dataset.workout);
+    if (!workout) return;
+    selectedWorkoutKey = workout.key;
+    $('schedule').querySelector('[data-workout][aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+    workoutButton.setAttribute('aria-pressed', 'true');
+    renderWorkoutSplit(workout);
+    return;
+  }
   const button = event.target.closest('[data-lift]');
   if (!button || !canWrite()) return;
   const date = button.dataset.lift;
@@ -428,6 +455,7 @@ onAuthStateChanged(auth, user => {
     .forEach(button => { button.disabled = false; });
   today = dateKey();
   state = emptyPlan();
+  selectedWorkoutKey = null;
   viewWeek = currentWeek(state.start, today);
   showAll = false;
   render();

@@ -3,55 +3,67 @@ import {
   formatDate, newestFirst, parseTime, splitRange, targets, testDate, testOpener, time, valid2k, validDate,
   validateEntry, weekPlan,
 } from './rowing.mjs';
+import {
+  auth, deleteDoc, importMissingDocuments, onAuthStateChanged, onSnapshot, plannerDocuments,
+  sendPasswordResetEmail, setDoc, signInWithEmailAndPassword, signOut,
+} from './firebase.mjs';
 
 const $ = id => document.getElementById(id);
-const storageKey = 'erg-2k-planner-v1';
 const logDialog = $('log-dialog');
 const settingsDialog = $('settings-dialog');
 let today = dateKey();
 let activeWorkout = null;
-let storageWarning = '';
 let showAll = false;
 let statusTimer;
+let account;
+const saveControls = '#planner-actions button, #log-form button, #settings-form button, #import-backup';
 
-function load() {
-  const fallback = { goal: DEFAULT_GOAL, start: today, entries: [], completedLifts: [] };
-  try {
-    const raw = localStorage.getItem(storageKey);
-    if (!raw) return fallback;
-    const saved = JSON.parse(raw);
-    return {
-      goal: valid2k(saved.goal) ? saved.goal : DEFAULT_GOAL,
-      start: validDate(saved.start) ? saved.start : today,
-      entries: Array.isArray(saved.entries) ? saved.entries.filter(entry =>
-        entry && typeof entry.id === 'string' && /^[a-z0-9-]+$/.test(entry.id) && !validateEntry(entry, today)
-      ) : [],
-      completedLifts: Array.isArray(saved.completedLifts) ? saved.completedLifts.filter(date =>
-        typeof date === 'string' && validDate(date) && date <= today
-      ) : [],
-    };
-  } catch {
-    storageWarning = 'Saved data could not be loaded in this browser.';
-    return fallback;
-  }
+function emptyPlan() {
+  return { goal: DEFAULT_GOAL, start: today, entries: [], completedLifts: [] };
 }
 
-let state = load();
+function validWorkout(entry) {
+  return entry && typeof entry.id === 'string' && /^[a-z0-9-]{1,200}$/.test(entry.id)
+    && !validateEntry(entry, today);
+}
+
+let state = emptyPlan();
 let viewWeek = currentWeek(state.start, today);
 
 function report(message, persistent = false) {
   clearTimeout(statusTimer);
   $('status').textContent = message;
   $('status').classList.toggle('status-visible', Boolean(message));
+  for (const [dialog, id] of [[logDialog, 'log-save-status'], [settingsDialog, 'settings-save-status']]) {
+    $(id).textContent = dialog.open ? message : '';
+    $(id).hidden = !dialog.open || !message;
+  }
   if (message && !persistent) statusTimer = setTimeout(() => report(''), 4500);
 }
 
-function save(message = '') {
+function canWrite() {
+  return account?.ready && !account.busy && auth.currentUser?.uid === account.uid;
+}
+
+async function save(operation, message, onSaved) {
+  if (!canWrite()) return;
+  const current = account;
+  current.busy = true;
+  const buttons = [...document.querySelectorAll(saveControls)];
+  buttons.forEach(button => { button.disabled = true; });
+  report('Saving to your account…', true);
   try {
-    localStorage.setItem(storageKey, JSON.stringify(state));
-    report(message);
+    const result = await operation(current.documents);
+    if (account !== current) return;
+    onSaved?.();
+    report(typeof message === 'function' ? message(result) : message);
   } catch {
-    report('Browser storage is unavailable. Changes will last until this page closes.', true);
+    if (account === current) report('Save incomplete. Check your connection and try again.', true);
+  } finally {
+    if (account === current) {
+      current.busy = false;
+      buttons.forEach(button => { button.disabled = false; });
+    }
   }
 }
 
@@ -236,6 +248,8 @@ function updateLogForm() {
 }
 
 function openWorkout(entry = null, session = null) {
+  if (!canWrite()) return;
+  report('');
   activeWorkout = { entry, session };
   const type = entry?.type || session?.type || 'steady';
   today = dateKey();
@@ -257,10 +271,8 @@ function openWorkout(entry = null, session = null) {
   logDialog.showModal();
 }
 
-function closeLog(message) {
+function closeLog() {
   logDialog.close();
-  render();
-  save(message);
   $('log-button').focus({ preventScroll: true });
 }
 
@@ -289,13 +301,12 @@ for (const id of ['schedule', 'history']) {
 }
 $('schedule').addEventListener('click', event => {
   const button = event.target.closest('[data-lift]');
-  if (!button) return;
+  if (!button || !canWrite()) return;
   const date = button.dataset.lift;
   const completed = state.completedLifts.includes(date);
-  state.completedLifts = completed ? state.completedLifts.filter(day => day !== date) : [...state.completedLifts, date];
-  renderPlan(targets(state.goal, state.entries, today));
-  save(completed ? 'Lift marked incomplete.' : 'Lift marked complete.');
-  $('schedule').querySelector('[data-lift="' + date + '"]')?.focus({ preventScroll: true });
+  save(refs => completed ? deleteDoc(refs.lift(date)) : setDoc(refs.lift(date), { date }),
+    completed ? 'Lift marked incomplete.' : 'Lift marked complete.',
+    () => $('schedule').querySelector('[data-lift="' + date + '"]')?.focus({ preventScroll: true }));
 });
 $('history-toggle').addEventListener('click', () => {
   showAll = !showAll;
@@ -308,9 +319,15 @@ $('steady-fields').addEventListener('change', () => {
 });
 document.querySelectorAll('[data-close]').forEach(button =>
   button.addEventListener('click', () => button.closest('dialog').close()));
+for (const dialog of [logDialog, settingsDialog]) {
+  dialog.addEventListener('cancel', event => {
+    if (account?.busy) event.preventDefault();
+  });
+}
 
 $('log-form').addEventListener('submit', event => {
   event.preventDefault();
+  if (!canWrite()) return;
   const type = $('kind').value;
   const previous = activeWorkout.entry;
   const planned = activeWorkout.session || previous;
@@ -319,24 +336,31 @@ $('log-form').addEventListener('submit', event => {
     entry.rangeStatus = $('steady-fields').querySelector('input:checked')?.value || '';
   } else {
     entry.seconds = parseTime($(type === 'test' ? 'result' : 'split').value);
-    entry.effort = $('effort').value;
-    entry.variant = planned?.type === type ? planned.variant || 0 : 0;
+    if (type !== 'test') {
+      entry.effort = $('effort').value;
+      entry.variant = planned?.type === type ? planned.variant || 0 : 0;
+    }
   }
   const error = validateEntry(entry, today);
   showError($('log-form'), $('log-error'), error);
   if (error) return;
-  const updated = { ...entry, id: previous?.id || crypto.randomUUID(), updated: Date.now() };
-  state.entries = previous ? state.entries.map(row => row.id === previous.id ? updated : row) : [...state.entries, updated];
-  closeLog(type === 'steady' ? 'Workout saved.' : 'Workout saved. Training splits updated.');
+  // Keep the ID if the user retries a save after an uncertain network outcome.
+  activeWorkout.id ??= previous?.id || crypto.randomUUID();
+  const { id } = activeWorkout;
+  save(refs => setDoc(refs.workout(id), { ...entry, updated: Date.now() }),
+    type === 'steady' ? 'Workout saved.' : 'Workout saved. Training splits updated.', closeLog);
 });
 
 $('delete-entry').addEventListener('click', () => {
-  if (!window.confirm('Delete this workout from the log?')) return;
-  state.entries = state.entries.filter(row => row.id !== activeWorkout.entry.id);
-  closeLog(activeWorkout.entry.type === 'steady' ? 'Workout deleted.' : 'Workout deleted. Training splits updated.');
+  if (!canWrite() || !window.confirm('Delete this workout from the log?')) return;
+  const { id, type } = activeWorkout.entry;
+  save(refs => deleteDoc(refs.workout(id)),
+    type === 'steady' ? 'Workout deleted.' : 'Workout deleted. Training splits updated.', closeLog);
 });
 
 $('settings-button').addEventListener('click', () => {
+  if (!canWrite()) return;
+  report('');
   $('goal').value = finishTime(state.goal);
   $('start').value = state.start;
   showError($('settings-form'), $('settings-error'), null);
@@ -345,18 +369,18 @@ $('settings-button').addEventListener('click', () => {
 
 $('settings-form').addEventListener('submit', event => {
   event.preventDefault();
+  if (!canWrite()) return;
   const goal = parseTime($('goal').value);
   const start = $('start').value;
   const error = !valid2k(goal) ? ['goal', 'Enter a 2K goal from 4:00 to 25:00.'] :
     !validDate(start) ? ['start', 'Choose a valid start date.'] : null;
   showError($('settings-form'), $('settings-error'), error);
   if (error) return;
-  state.goal = goal;
-  state.start = start;
-  viewWeek = currentWeek(start, today);
-  settingsDialog.close();
-  render();
-  save('Goal and plan updated.');
+  save(refs => setDoc(refs.plan, { goal, start }), 'Goal and plan updated.', () => {
+    viewWeek = currentWeek(start, today);
+    settingsDialog.close();
+    render();
+  });
 });
 
 document.addEventListener('visibilitychange', () => {
@@ -367,12 +391,150 @@ document.addEventListener('visibilitychange', () => {
   render();
 });
 
-window.addEventListener('storage', event => {
-  if (event.key !== storageKey) return;
-  state = load();
+function setPlannerVisible(visible) {
+  $('planner').hidden = !visible;
+  $('planner-actions').hidden = !visible;
+}
+
+function closePlannerDialogs() {
+  logDialog.close();
+  settingsDialog.close();
+  $('log-form').reset();
+  $('settings-form').reset();
+  activeWorkout = null;
+}
+
+onAuthStateChanged(auth, user => {
+  account?.unsubscribe.forEach(stop => stop());
+  account = undefined;
+  closePlannerDialogs();
+  document.querySelectorAll(saveControls)
+    .forEach(button => { button.disabled = false; });
+  today = dateKey();
+  state = emptyPlan();
+  viewWeek = currentWeek(state.start, today);
+  showAll = false;
   render();
+  report('');
+  $('password').value = '';
+  $('backup-file').value = '';
+  $('account-actions').hidden = !user;
+  $('account-loading').hidden = !user;
+  $('sign-in-panel').hidden = Boolean(user);
+  setPlannerVisible(false);
+  if (!user) return;
+
+  const documents = plannerDocuments(user.uid);
+  const current = { uid: user.uid, documents, unsubscribe: [], ready: false, failed: false, busy: false };
+  account = current;
+  $('account-loading').textContent = 'Loading your training plan…';
+  const loaded = new Set();
+  const sources = [
+    [documents.plan, snapshot => {
+      const plan = snapshot.data();
+      const start = validDate(plan?.start) ? plan.start : state.start;
+      if (start !== state.start) viewWeek = currentWeek(start, today);
+      state.start = start;
+      state.goal = valid2k(plan?.goal) ? plan.goal : DEFAULT_GOAL;
+    }],
+    [documents.workouts, snapshot => {
+      state.entries = snapshot.docs.map(row => ({ ...row.data(), id: row.id })).filter(validWorkout);
+    }],
+    [documents.lifts, snapshot => {
+      state.completedLifts = snapshot.docs.map(row => row.id).filter(date => validDate(date) && date <= today);
+    }],
+  ];
+
+  for (const [ref, apply] of sources) {
+    const stop = onSnapshot(ref, { includeMetadataChanges: true }, snapshot => {
+      if (account !== current || current.failed) return;
+      if (!current.ready && snapshot.metadata.fromCache) {
+        $('account-loading').textContent = 'Waiting for Firestore. Check your connection if this continues.';
+        return;
+      }
+      apply(snapshot);
+      loaded.add(ref);
+      if (loaded.size !== sources.length) return;
+      current.ready = true;
+      $('account-loading').hidden = true;
+      setPlannerVisible(true);
+      render();
+    }, () => {
+      if (account !== current) return;
+      current.ready = false;
+      current.failed = true;
+      closePlannerDialogs();
+      setPlannerVisible(false);
+      $('account-loading').hidden = false;
+      $('account-loading').textContent = 'Could not load your plan. Check Firestore access and reload to try again.';
+    });
+    current.unsubscribe.push(stop);
+  }
+}, () => {
+  $('account-loading').textContent = 'Could not check your session. Reload to try again.';
 });
 
-render();
-if (storageWarning) report(storageWarning, true);
-else if (!state.entries.length) save();
+async function authenticate(operation, error, success) {
+  const controls = ['sign-in', 'reset-password', 'sign-out'].map($);
+  controls.forEach(button => { button.disabled = true; });
+  try {
+    await operation();
+    if (success) report(success, true);
+  } catch (failure) {
+    if (success && failure.code === 'auth/user-not-found') report(success, true);
+    else report(error, true);
+  } finally {
+    controls.forEach(button => { button.disabled = false; });
+  }
+}
+
+$('sign-in-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const email = $('email').value.trim();
+  const password = $('password').value;
+  authenticate(() => signInWithEmailAndPassword(auth, email, password),
+    'Could not sign in. Check your email, password, and connection.');
+});
+$('reset-password').addEventListener('click', () => {
+  if (!$('email').reportValidity()) return;
+  authenticate(() => sendPasswordResetEmail(auth, $('email').value.trim()),
+    'Could not request a password reset. Try again shortly.',
+    'If that email has an account, a reset link will be sent.');
+});
+$('sign-out').addEventListener('click', () => authenticate(() => signOut(auth), 'Could not sign out. Try again.'));
+
+$('import-backup').addEventListener('click', () => $('backup-file').click());
+$('backup-file').addEventListener('change', async () => {
+  const file = $('backup-file').files[0];
+  $('backup-file').value = '';
+  if (!file || !canWrite()) return;
+  const current = account;
+  let backup;
+  try {
+    backup = JSON.parse(await file.text());
+    if (!valid2k(backup?.goal) || !validDate(backup.start)
+      || !Array.isArray(backup.entries) || !backup.entries.every(validWorkout)
+      || !Array.isArray(backup.completedLifts)
+      || !backup.completedLifts.every(date => validDate(date) && date <= today)) {
+      throw new Error('Invalid planner backup');
+    }
+  } catch {
+    if (account === current) report('Choose a valid backup from the original planner.', true);
+    return;
+  }
+  if (account !== current) return;
+  save(refs => {
+    const documents = [[refs.plan, { goal: backup.goal, start: backup.start }]];
+    for (const entry of new Map(backup.entries.map(row => [row.id, row])).values()) {
+      const { id, type, date, rangeStatus, seconds, effort, variant } = entry;
+      const updated = Number.isSafeInteger(entry.updated) && entry.updated >= 0 ? entry.updated : 0;
+      const workout = { type, date, updated };
+      if (type === 'steady' && Object.hasOwn(STEADY_RANGE_LABELS, rangeStatus)) workout.rangeStatus = rangeStatus;
+      else if (type === 'test') workout.seconds = seconds;
+      else Object.assign(workout, { seconds, effort, variant: Math.min(4, Math.max(-3, Number(variant) || 0)) });
+      documents.push([refs.workout(id), workout]);
+    }
+    for (const date of new Set(backup.completedLifts)) documents.push([refs.lift(date), { date }]);
+    return importMissingDocuments(documents, () => account === current && auth.currentUser?.uid === current.uid);
+  }, count => count ? 'Imported ' + count + ' plan records.' : 'These records are already in your account.');
+});

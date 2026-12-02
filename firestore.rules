@@ -1,0 +1,57 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function isDate(value) {
+      return value is string && value.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}');
+    }
+
+    function is2k(value) {
+      return value is number && value >= 240 && value <= 1500;
+    }
+
+    function hasEffortAndVariant(data) {
+      return data.effort in ['easy', 'matched', 'hard']
+        && data.variant is number && data.variant >= -3 && data.variant <= 4;
+    }
+
+    function validWorkout(data) {
+      return data.keys().hasOnly(['type', 'date', 'updated', 'seconds', 'effort', 'variant', 'rangeStatus'])
+        && isDate(data.date)
+        && data.updated is int && data.updated >= 0
+        && (
+          (data.type == 'test' && is2k(data.seconds)
+            && !data.keys().hasAny(['effort', 'variant', 'rangeStatus']))
+          || (data.type == 'steady' && 'rangeStatus' in data
+            && data.rangeStatus in ['in-range', 'out-of-range']
+            && !data.keys().hasAny(['seconds', 'effort', 'variant']))
+          || (data.type in ['steady', 'recovery', 'threshold', 'intervals']
+            && !('rangeStatus' in data) && data.seconds is number
+            && data.seconds >= 60 && data.seconds <= 300 && hasEffortAndVariant(data))
+        );
+    }
+
+    match /users/{uid}/settings/plan {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['goal', 'start'])
+        && is2k(request.resource.data.goal) && isDate(request.resource.data.start);
+    }
+
+    match /users/{uid}/workouts/{workoutId} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && workoutId.matches('[a-z0-9-]{1,200}')
+        && validWorkout(request.resource.data);
+    }
+
+    match /users/{uid}/lifts/{date} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && isDate(date)
+        && request.resource.data.keys().hasOnly(['date'])
+        && request.resource.data.date == date;
+    }
+  }
+}

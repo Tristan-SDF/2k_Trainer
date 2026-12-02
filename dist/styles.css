@@ -27,6 +27,11 @@ a { color: #244d73; text-underline-offset: 3px; }
 .topbar-inner, .header-actions, .brand { display: flex; align-items: center; }
 .topbar-inner { min-height: 66px; justify-content: space-between; gap: 10px; }
 .header-actions { gap: 13px; }
+.account-panel { margin-block: 32px; }
+.account-form { max-width: 440px; padding: 24px; }
+.account-form h1 { margin-bottom: 16px; font-size: 1.5rem; line-height: 1.2; letter-spacing: normal; }
+.account-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-block: 12px; }
+button:disabled { opacity: .55; cursor: default; }
 .brand { gap: 10px; font-size: 1.025rem; font-weight: 760; letter-spacing: -.025em; }
 .brand-mark { display: flex; width: 30px; height: 30px; align-items: center; justify-content: center; gap: 2px; flex: none; border-radius: 8px; background: var(--navy); transform: translateZ(0); }
 .brand-mark i { width: 3px; height: 13px; border-radius: 4px; background: var(--teal); transform: skew(-33deg); }
@@ -179,6 +184,7 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: #963b2a;
 }
 @media (max-width: 420px) {
   .header-actions { gap: 3px; }
+  #account-actions { flex-wrap: wrap; justify-content: flex-end; }
   .header-actions .button { padding-inline: 8px; }
   .brand { gap: 6px; font-size: .95rem; }
   .brand-mark { width: 25px; height: 25px; }

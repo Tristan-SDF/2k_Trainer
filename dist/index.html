@@ -14,14 +14,30 @@
   <header class="topbar">
     <div class="wrap topbar-inner">
       <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Erg 2K Planner</span></div>
-      <div class="header-actions">
-        <button type="button" class="text-button" id="settings-button">Plan settings</button>
-        <button type="button" class="button button-dark" id="log-button"><span aria-hidden="true">+</span> Log workout</button>
+      <div class="header-actions" id="account-actions" hidden>
+        <div class="header-actions" id="planner-actions" hidden>
+          <button type="button" class="text-button" id="settings-button">Plan settings</button>
+          <button type="button" class="button button-dark" id="log-button"><span aria-hidden="true">+</span> Log workout</button>
+        </div>
+        <button type="button" class="text-button" id="sign-out">Sign out</button>
       </div>
     </div>
   </header>
 
-  <main class="wrap">
+  <p class="wrap account-panel" id="account-loading" role="status">Checking your session…</p>
+  <section class="wrap account-panel" id="sign-in-panel" aria-labelledby="sign-in-title" hidden>
+    <form class="panel account-form" id="sign-in-form">
+      <h1 id="sign-in-title">Sign in to your training plan</h1>
+      <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="username" required></div>
+      <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required></div>
+      <div class="account-controls">
+        <button type="submit" class="button button-dark" id="sign-in">Sign in</button>
+        <button type="button" class="text-button" id="reset-password">Reset password</button>
+      </div>
+    </form>
+  </section>
+
+  <main class="wrap" id="planner" hidden>
     <section class="hero" aria-labelledby="goal-time">
       <div class="wake" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
       <div class="goal">
@@ -80,13 +96,17 @@
           <div class="panel">
             <ul id="history" class="history"></ul>
             <p id="empty-history" class="empty-history">Log a workout to start tuning your splits.</p>
-            <p class="panel-note">Entries are saved in this browser.</p>
+            <p class="panel-note">Entries sync to your account.</p>
           </div>
         </section>
       </div>
     </div>
-    <output id="status" class="status" role="status"></output>
+    <div class="account-controls">
+      <button type="button" class="text-button" id="import-backup">Import browser backup</button>
+      <input type="file" id="backup-file" accept=".json,application/json" hidden>
+    </div>
   </main>
+  <output id="status" class="status" role="status"></output>
 
   <dialog id="log-dialog" aria-labelledby="log-title">
     <form id="log-form" novalidate>
@@ -118,6 +138,7 @@
       </div>
       <p id="log-hint" class="form-hint"></p>
       <p id="log-error" class="error" role="alert" hidden></p>
+      <p class="form-hint" id="log-save-status" role="status" hidden></p>
       <div class="dialog-actions">
         <button class="text-button delete-button" id="delete-entry" type="button" hidden>Delete</button>
         <button type="submit" class="button button-dark">Save workout</button>
@@ -132,6 +153,7 @@
       <div class="field"><label for="start">Week 1 start date</label><input type="date" id="start"></div>
       <p class="form-hint">Changing the start date moves the planned sessions and test dates.</p>
       <p id="settings-error" class="error" role="alert" hidden></p>
+      <p class="form-hint" id="settings-save-status" role="status" hidden></p>
       <div class="dialog-actions"><button type="submit" class="button button-dark">Save settings</button></div>
     </form>
   </dialog>

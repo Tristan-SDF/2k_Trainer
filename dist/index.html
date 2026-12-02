@@ -25,16 +25,29 @@
   </header>
 
   <p class="wrap account-panel" id="account-loading" role="status">Checking your session…</p>
-  <section class="wrap account-panel" id="sign-in-panel" aria-labelledby="sign-in-title" hidden>
-    <form class="panel account-form" id="sign-in-form">
-      <h1 id="sign-in-title">Sign in to your training plan</h1>
-      <div class="field"><label for="email">Email</label><input id="email" type="email" autocomplete="username" required></div>
-      <div class="field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required></div>
-      <div class="account-controls">
-        <button type="submit" class="button button-dark" id="sign-in">Sign in</button>
-        <button type="button" class="text-button" id="reset-password">Reset password</button>
+  <section class="wrap sign-in-panel" id="sign-in-panel" aria-labelledby="sign-in-title" hidden>
+    <div class="sign-in-card">
+      <div class="sign-in-intro">
+        <div class="wake" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="sign-in-intro-copy">
+          <p class="sign-in-distance">2,000 <span>m</span></p>
+          <p>A 16-week rowing plan with pace targets that adapt to your workouts.</p>
+        </div>
       </div>
-    </form>
+      <form class="account-form" id="sign-in-form" method="post">
+        <h1 id="sign-in-title">Sign in to your<br class="sign-in-break"> training plan</h1>
+        <div class="field">
+          <label for="email">Email address</label>
+          <input id="email" name="email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+        </div>
+        <button type="submit" class="button button-dark" id="sign-in">Sign in</button>
+        <button type="button" class="text-button" id="reset-password">Forgot password?</button>
+      </form>
+    </div>
   </section>
 
   <main class="wrap" id="planner" hidden>

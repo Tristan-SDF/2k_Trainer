@@ -28,8 +28,46 @@ a { color: #244d73; text-underline-offset: 3px; }
 .topbar-inner { min-height: 66px; justify-content: space-between; gap: 10px; }
 .header-actions { gap: 13px; }
 .account-panel { margin-block: 32px; }
-.account-form { max-width: 440px; padding: 24px; }
-.account-form h1 { margin-bottom: 16px; font-size: 1.5rem; line-height: 1.2; letter-spacing: normal; }
+.sign-in-panel { max-width: 940px; margin-block: clamp(28px, 9vh, 108px) 32px; }
+.sign-in-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 22px;
+  background: var(--white);
+  box-shadow: 0 18px 60px #14263b14;
+}
+.sign-in-intro {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-content: center;
+  overflow: hidden;
+  padding: clamp(28px, 5vw, 58px);
+  background: linear-gradient(150deg, #13253b 20%, #1b4557);
+  color: #d9e8f0;
+}
+.sign-in-intro .wake { z-index: -1; right: -295px; bottom: -132px; opacity: .65; }
+.sign-in-intro-copy { max-width: 29ch; line-height: 1.55; }
+.sign-in-distance {
+  margin-bottom: 16px;
+  color: #f1f8ff;
+  font: 760 clamp(2.85rem, 7vw, 5rem)/1 var(--mono);
+  letter-spacing: -.1em;
+  white-space: nowrap;
+}
+.sign-in-distance span { color: var(--teal); font-size: .42em; letter-spacing: -.04em; }
+.account-form { display: grid; align-content: center; padding: clamp(28px, 5vw, 58px); }
+.account-form h1 {
+  margin-bottom: 28px;
+  font: 760 clamp(1.85rem, 3.5vw, 2.65rem)/1.06 "Inter", "Segoe UI", system-ui, sans-serif;
+  letter-spacing: -.045em;
+}
+.account-form .field { gap: 8px; margin-bottom: 17px; }
+.account-form input { width: 100%; min-height: 48px; padding-inline: 12px; border-radius: 9px; }
+.account-form .button { min-height: 48px; margin-top: 4px; border-radius: 9px; font-size: 1rem; }
+.account-form .text-button { justify-self: center; min-height: 44px; margin-top: 6px; }
 .account-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-block: 12px; }
 button:disabled { opacity: .55; cursor: default; }
 .brand { gap: 10px; font-size: 1.025rem; font-weight: 760; letter-spacing: -.025em; }
@@ -175,6 +213,11 @@ input[aria-invalid="true"], select[aria-invalid="true"] { border-color: #963b2a;
 }
 @media (max-width: 720px) {
   .wrap { width: min(100% - 30px, 550px); }
+  .sign-in-card { grid-template-columns: minmax(0, 1fr); border-radius: 17px; }
+  .sign-in-distance { margin-bottom: 10px; }
+  .sign-in-intro-copy { max-width: 35ch; }
+  .sign-in-break { display: none; }
+  .account-form h1 { margin-bottom: 22px; }
   main { padding-top: 16px; }
   .hero { min-height: 183px; padding: 23px; }
   .wake { right: -360px; }

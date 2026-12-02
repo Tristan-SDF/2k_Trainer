@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="nofollow">
+  <meta name="theme-color" content="#14273d">
+  <meta name="description" content="A 16-week indoor rowing planner with adaptive 500-meter splits and 2K tests.">
+  <title>Erg 2K Training Planner</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <div class="brand"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><span>Erg 2K Planner</span></div>
+      <div class="header-actions">
+        <button type="button" class="text-button" id="settings-button">Plan settings</button>
+        <button type="button" class="button button-dark" id="log-button"><span aria-hidden="true">+</span> Log workout</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="hero" aria-labelledby="goal-time">
+      <div class="wake" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="goal">
+        <p class="eyebrow">YOUR 2K GOAL</p>
+        <h1 id="goal-time">7:45</h1>
+        <p id="goal-split" class="goal-split">1:56.25 /500 m</p>
+      </div>
+      <div class="hero-result">
+        <span id="mark-label">First benchmark</span>
+        <strong id="hero-mark">Week 9</strong>
+        <span id="mark-context"></span>
+      </div>
+    </section>
+
+    <section class="splits" aria-labelledby="splits-title">
+      <div class="section-head"><h2 id="splits-title">Training splits</h2><span class="section-caption">Per 500 m</span></div>
+      <div id="split-grid" class="split-grid"></div>
+      <details class="method">
+        <summary><span id="basis"></span><span class="method-label">How splits update</span></summary>
+        <div class="method-body">
+          <p>Steady state stays 23–25.5 seconds per 500 m slower than your latest 2K pace. Before your first test, it uses your goal pace. You can split a long steady row into two blocks with a short easy paddle between them.</p>
+          <p>Threshold and interval targets also use recent workouts and how they felt. Before your first 2K, those targets start from goal pace plus three seconds. Add 10–15 minutes of easy rowing before hard sessions and 5–10 minutes afterward.</p>
+          <p><a href="https://plus.britishrowing.org/app/uploads/2023/01/GBRowingTeam_TrainingMatrix.pdf" target="_blank" rel="noreferrer">British Rowing Training Matrix</a> · <a href="https://www.concept2.com/training/plans/2k-erg-test-4-week" target="_blank" rel="noreferrer">Concept2 2K guide</a> · <a href="https://rowingcanada.org/uploads/2019/02/RCA-CAN-ROW-Coaches-Handbook-Final.pdf#page=33" target="_blank" rel="noreferrer">Rowing Canada erg workouts</a></p>
+        </div>
+      </details>
+    </section>
+
+    <div class="lower-grid">
+      <section aria-labelledby="plan-title">
+        <div class="section-head">
+          <h2 id="plan-title">Training plan</h2>
+          <div class="week-controls">
+            <button class="text-button" type="button" id="current-week">This week</button>
+            <label class="sr-only" for="week-select">Training week</label>
+            <select id="week-select"></select>
+          </div>
+        </div>
+        <div class="panel plan-panel">
+          <div class="plan-overview">
+            <ol id="phases" class="phases" aria-label="Training phases"></ol>
+            <div class="week-info"><strong id="week-phase"></strong><span id="week-dates"></span></div>
+            <p class="week-load">6 erg sessions · 2 lifts · 1 rest day</p>
+          </div>
+          <ol class="schedule" id="schedule"></ol>
+          <p class="panel-note" id="plan-note"></p>
+        </div>
+      </section>
+
+      <div class="side">
+        <section aria-labelledby="tests-title">
+          <div class="section-head"><h2 id="tests-title">2K test dates</h2></div>
+          <ul id="tests" class="test-list panel"></ul>
+        </section>
+        <section aria-labelledby="history-title">
+          <div class="section-head"><h2 id="history-title">Workout log</h2><button type="button" class="text-button" id="history-toggle" aria-expanded="false" aria-controls="history" hidden>Show all</button></div>
+          <div class="panel">
+            <ul id="history" class="history"></ul>
+            <p id="empty-history" class="empty-history">Log a workout to start tuning your splits.</p>
+            <p class="panel-note">Entries are saved in this browser.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+    <output id="status" class="status" role="status"></output>
+  </main>
+
+  <dialog id="log-dialog" aria-labelledby="log-title">
+    <form id="log-form" novalidate>
+      <div class="dialog-head"><h2 id="log-title">Log a workout</h2><button type="button" class="close-button" data-close aria-label="Close workout form">×</button></div>
+      <div class="field"><label for="kind">Workout type</label>
+        <select id="kind" autofocus>
+          <option value="steady">Steady row</option><option value="recovery">Recovery row</option><option value="threshold">Threshold</option>
+          <option value="intervals">Intervals</option><option value="test">2K test</option>
+        </select>
+      </div>
+      <div class="field"><label for="entry-date">Date</label><input type="date" id="entry-date"></div>
+      <fieldset class="range-field" id="steady-fields" aria-describedby="log-hint" hidden>
+        <legend>Was the row in range?</legend>
+        <div class="range-choice">
+          <input class="sr-only" type="radio" id="in-range" name="range-status" value="in-range">
+          <label for="in-range">In range</label>
+          <input class="sr-only" type="radio" id="out-of-range" name="range-status" value="out-of-range">
+          <label for="out-of-range">Out of range</label>
+        </div>
+      </fieldset>
+      <div id="training-fields" hidden>
+        <div class="field"><label for="split">Average work split <span>per 500 m</span></label><input type="text" id="split" placeholder="2:07.5" aria-describedby="log-hint"></div>
+        <div class="field"><label for="effort">How did it feel?</label>
+          <select id="effort"><option value="matched">As planned</option><option value="easy">Easier than planned</option><option value="hard">Harder than planned</option></select>
+        </div>
+      </div>
+      <div id="test-fields" hidden>
+        <div class="field"><label for="result">2K finish time</label><input type="text" id="result" placeholder="7:45.0" aria-describedby="log-hint"></div>
+      </div>
+      <p id="log-hint" class="form-hint"></p>
+      <p id="log-error" class="error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button class="text-button delete-button" id="delete-entry" type="button" hidden>Delete</button>
+        <button type="submit" class="button button-dark">Save workout</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="settings-dialog" aria-labelledby="settings-title">
+    <form id="settings-form" novalidate>
+      <div class="dialog-head"><h2 id="settings-title">Plan settings</h2><button type="button" class="close-button" data-close aria-label="Close plan settings">×</button></div>
+      <div class="field"><label for="goal">2K goal time <span>(M:SS)</span></label><input type="text" id="goal" autofocus></div>
+      <div class="field"><label for="start">Week 1 start date</label><input type="date" id="start"></div>
+      <p class="form-hint">Changing the start date moves the planned sessions and test dates.</p>
+      <p id="settings-error" class="error" role="alert" hidden></p>
+      <div class="dialog-actions"><button type="submit" class="button button-dark">Save settings</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

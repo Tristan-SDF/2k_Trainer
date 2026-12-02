@@ -100,10 +100,9 @@ function renderSplits(paces, workout) {
   renderWorkoutSplit(workout);
   $('steady-split-value').textContent = splitRange(paces.steady);
   $('opener-split-value').textContent = time(testOpener(state.goal), 2);
-  const evidence = Object.values(paces.evidence).reduce((sum, count) => sum + count, 0);
   const benchmark = paces.latest2k ? 'Based on ' + finishTime(paces.latest2k.seconds) +
     ' 2K · ' + formatDate(paces.latest2k.date) : 'Provisional targets from your goal';
-  $('basis').textContent = benchmark + (evidence ? ' · ' + evidence + (evidence === 1 ? ' workout used' : ' workouts used') : '');
+  $('basis').textContent = benchmark;
 }
 
 function workoutCopy(session) {

@@ -63,7 +63,7 @@ export function time(seconds, decimals = 0) {
 }
 
 export function splitRange([fast, slow]) {
-  return time(fast, 1) + '–' + time(slow, 1);
+  return fast === slow ? time(fast, 2) : time(fast, 1) + '–' + time(slow, 1);
 }
 
 export function parseTime(value) {
@@ -96,19 +96,13 @@ export function newestFirst(entries) {
 }
 
 const steadyOffsets = [23, 25.5];
-const zoneOffsets = {
-  threshold: [8, 13],
-  intervals: [-1, 3],
+const speedBands = {
+  threshold: [95, 91],
+  intervals: [100, 96],
 };
-const effortAdjustments = { easy: -1.5, matched: 0, hard: 3.5 };
-const recentWeights = [0.5, 0.23, 0.12];
 
-function clamp(value, low, high) {
-  return Math.max(low, Math.min(high, value));
-}
-
-function shift([fast, slow], seconds) {
-  return [fast + seconds, slow + seconds];
+function splitAtSpeed(twoKSplit, speedBand) {
+  return speedBand.map(percent => twoKSplit * 100 / percent);
 }
 
 export function targets(goal, entries, today) {
@@ -117,53 +111,41 @@ export function targets(goal, entries, today) {
   const best2k = history.filter(entry => entry.type === 'test')
     .reduce((best, entry) => !best || entry.seconds < best.seconds ? entry : best, null);
   const twoKSplit = (latest2k?.seconds ?? goal) / 4;
-  const base = twoKSplit + (latest2k ? 0 : 3);
-  const ranges = { steady: shift(steadyOffsets, twoKSplit) };
-  const evidence = {};
-  for (const [type, offset] of Object.entries(zoneOffsets)) {
-    const starting = shift(offset, base);
-    const center = (starting[0] + starting[1]) / 2;
-    const rows = history.filter(entry => entry.type === type && (!latest2k || entry.date >= latest2k.date)).slice(0, 3);
-    const adjustment = rows.reduce((sum, entry, index) => {
-      const variant = clamp(Number(entry.variant) || 0, -3, 4);
-      const adjustedSplit = entry.seconds - variant + effortAdjustments[entry.effort];
-      return sum + clamp(adjustedSplit - center, -5, 8) * recentWeights[index];
-    }, 0);
-    evidence[type] = rows.length;
-    ranges[type] = shift(starting, adjustment);
-  }
-  // Steady is a fixed 2K offset. Keep the adjustable zones ordered around it.
-  ranges.threshold = shift(ranges.threshold, Math.min(0, ranges.steady[0] - 2 - ranges.threshold[1]));
-  ranges.intervals = shift(ranges.intervals, Math.min(0, ranges.threshold[0] - 1 - ranges.intervals[1]));
-  return { latest2k, best2k, base, evidence, ...ranges };
+  return {
+    latest2k, best2k, twoKSplit,
+    steady: steadyOffsets.map(offset => twoKSplit + offset),
+  };
 }
 
 const steady = minutes => ({ type: 'steady', minutes });
 const threshold = (reps, meters) => ({ type: 'threshold', reps, meters, rest: 360, rate: '24–28' });
-const continuousThreshold = { type: 'threshold', minutes: 30, variant: 2, rate: '24–26' };
-const intervals = (reps, meters, rest, variant = 0, rate = '28–32') =>
-  ({ type: 'intervals', reps, meters, rest, variant, rate });
+const continuousThreshold = { type: 'threshold', minutes: 30, speedBand: [92, 91], rate: '24–26' };
+const intervals = (reps, meters, rest, speedBand, rate = '28–32') =>
+  ({ type: 'intervals', reps, meters, rest, speedBand, rate });
+const longIntervals = reps => intervals(reps, 1000, 180, [97, 96]);
+const controlledIntervals = () => intervals(6, 500, 120, [98, 96]);
+const racePaceIntervals = () => intervals(6, 500, 60, [100, 100], '30–34');
 const test = label => ({ type: 'test', label });
 
-// Threshold pieces follow British Rowing's erg matrix. Interval formats come
-// from that matrix, the Concept2 2K guide, and Rowing Canada's erg handbook.
+// Use the GB Rowing Team matrix for threshold and oxygen transport sessions.
+// The one-minute-rest 500s follow British Rowing's 2 km testing protocol.
 const plan = [
-  [steady(60), threshold(3, 1500), steady(65), intervals(4, 500, 120, 2)],
-  [steady(60), threshold(4, 1500), steady(70), intervals(6, 500, 120, 1)],
-  [steady(65), threshold(3, 2000), steady(70), intervals(3, 1000, 180, 3, '28–30')],
-  [steady(60), threshold(2, 2000), steady(60), intervals(4, 500, 120, 2)],
-  [steady(65), threshold(4, 1500), steady(75), intervals(6, 500, 120)],
-  [steady(70), threshold(3, 2000), steady(75), intervals(4, 1000, 180, 3, '28–30')],
-  [steady(75), continuousThreshold, steady(80), intervals(8, 500, 120, 1, '30–34')],
-  [steady(60), threshold(3, 1500), steady(65), intervals(4, 500, 120, 1)],
+  [steady(60), threshold(3, 1500), steady(65), controlledIntervals()],
+  [steady(60), threshold(4, 1500), steady(70), intervals(7, 500, 120)],
+  [steady(65), threshold(3, 2000), steady(70), longIntervals(4)],
+  [steady(60), threshold(2, 2000), steady(60), controlledIntervals()],
+  [steady(65), threshold(4, 1500), steady(75), intervals(8, 500, 120)],
+  [steady(70), threshold(3, 2000), steady(75), longIntervals(5)],
+  [steady(75), continuousThreshold, steady(80), intervals(9, 500, 120, speedBands.intervals, '30–34')],
+  [steady(60), threshold(3, 1500), steady(65), controlledIntervals()],
   [steady(60), threshold(2, 1500), steady(60), test('First benchmark')],
-  [steady(65), threshold(4, 1500), steady(70), intervals(6, 500, 120)],
-  [steady(70), threshold(3, 2000), steady(75), intervals(6, 500, 60, 1, '30–34')],
+  [steady(65), threshold(4, 1500), steady(70), longIntervals(4)],
+  [steady(70), threshold(3, 2000), steady(75), racePaceIntervals()],
   [steady(60), threshold(2, 1500), steady(60), test('Second benchmark')],
-  [steady(65), threshold(4, 1500), steady(70), intervals(6, 500, 60, 1, '30–34')],
-  [steady(65), threshold(3, 2000), steady(70), intervals(4, 1000, 300, 1, '30–34')],
-  [steady(60), threshold(3, 1500), steady(65), intervals(4, 500, 120, -1, '30–34')],
-  [steady(60), intervals(4, 250, 120, -2, '30–34'), steady(60), test('Peak 2K')],
+  [steady(65), threshold(4, 1500), steady(70), intervals(8, 500, 120)],
+  [steady(65), threshold(3, 2000), steady(70), longIntervals(5)],
+  [steady(60), threshold(3, 1500), steady(65), racePaceIntervals()],
+  [steady(60), intervals(4, 250, 120, [100, 100], '30–34'), steady(60), test('Peak 2K')],
 ];
 
 export const TEST_WEEKS = [9, 12, 16];
@@ -179,8 +161,8 @@ export function weekPlan(start, week, paces) {
   const days = [firstSteady, steady(60), quality, steady(60), longerSteady, { type: 'rest' }, final];
   return days.map((workout, index) => {
     const date = addDays(start, (week - 1) * 7 + index);
-    const baseRange = paces[workout.type];
-    const range = baseRange ? shift(baseRange, workout.variant || 0) : null;
+    const band = workout.speedBand ?? speedBands[workout.type];
+    const range = band ? splitAtSpeed(paces.twoKSplit, band) : paces[workout.type] ?? null;
     const lift = liftNames[index] ?? null;
     return { ...workout, date, range, lift, key: date + '/' + workout.type };
   });
